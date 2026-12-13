@@ -8,11 +8,13 @@
 lantern-glow ring where rare fish gather, watch a shadow cruise to your
 bobber, hook on the BITE, then read the fish: hold to reel, ease off when
 it surges, and keep line tension in the sweet spot — too much snaps the
-line, too slack and it escapes. Fourteen species across four spots
-(Lantern Dock, Reed Hollow, Foam Falls, The Deep Bowl), weather and bait
-that bend the bite odds, a dockside shop (rods, reels, bigger lanterns), a
-collection log, perfect-hook combos, trophy fish, and a day goal to beat
-before the lanterns go out at 22:00.
+line, too slack and it escapes. Eighteen species across five spots
+(Lantern Dock, Reed Hollow, Foam Falls, The Deep Bowl, Moonfall Cove),
+four baits, weather/depth/hour that bend the bite odds, daily market
+orders, a rival angler (Mako) tallying coins on the far shore, a 20:00
+Dusk Rush (rare fish ×2, prices +25%), a dockside shop (rods, reels,
+bigger lanterns), a collection log, perfect-hook combos, trophy fish,
+and a day goal to beat before the lanterns go out at 22:00.
 
 ## How to play
 
@@ -22,10 +24,11 @@ before the lanterns go out at 22:00.
 - **Hook** with click / SPACE the instant it bites (fast = PERFECT HOOK).
 - **Fight**: HOLD to reel, RELEASE on the surge warning. Tension meter
   zones: SLACK → SOFT → SWEET SPOT → SNAP.
-- **Bait** 1/2/3 (worm / moth fly / copper spinner), **spots** Q/E,
-  **shop** B, **collection log** L, **pause** P, **mute** M.
+- **Bait** 1/2/3/4 (worm / moth fly / copper spinner / glow grub),
+  **spots** Q/E, **shop** B, **collection log** L, **pause** P, **mute** M.
 - Each evening runs 17:00–22:00 (about five minutes). Beat the day goal,
-  spend earnings on gear, unlock deeper spots, chase the Dusk Leviathan.
+  fill the three market orders, out-earn Mako for his purse, spend
+  earnings on gear, unlock deeper spots, chase the Dusk Leviathan.
 
 ## Run it
 
@@ -40,9 +43,10 @@ poses the screenshot scenes. Hand-in: `mkdir -p out && MAKEFUN_OUTPUT_DIR=out no
 
 ## Source layout
 
-- `game/src/fish-species.js` — 14 species, bite-odds model, size/price rolls
-- `game/src/spots-weather-gear.js` — 4 spots, weather, baits, shop tiers
+- `game/src/fish-species.js` — 18 species, bite-odds model, size/price rolls
+- `game/src/spots-weather-gear.js` — 5 spots, weather, 4 baits, shop tiers
 - `game/src/cast-bite-fight.js` — pure cast/bite/tension-fight rules
+- `game/src/orders-rival-events.js` — market orders, rival race, Dusk Rush
 - `game/src/render-lake.js` — painting the lake, fish, angler, HUD, panels
 - `game/src/main-game.js` — evening state machine, input, screenshot scenes
 - `game/src/audio-synth.js` — WebAudio plops, reel ratchet, tension creak

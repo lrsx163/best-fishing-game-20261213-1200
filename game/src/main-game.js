@@ -8,6 +8,7 @@ import { clamp, makeSeededRandom, pickWeighted, randomRange } from './seeded-ran
 import { FISH_SPECIES, biteWeight, catchPrice, rollCatchSize, speciesById } from './fish-species.js';
 import { BAITS, FISHING_SPOTS, LANTERN_TIERS, REEL_TIERS, ROD_TIERS, nextUpgrade, spotById, weatherForEvening } from './spots-weather-gear.js';
 import { castLanding, depthMatchesSpot, judgeHookTiming, makeFight, simulateFight, tickFight } from './cast-bite-fight.js';
+import { DUSK_RUSH, RIVAL_PURSE, isDuskRush, makeMarketOrders, progressMarketOrders, rivalTallyAt } from './orders-rival-events.js';
 import { makeAudioSynth } from './audio-synth.js';
 import {
   SURFACE_Y, VIEW_H, VIEW_W, drawAmbientFish, drawCatchCard, drawDayEndPanel,
@@ -51,6 +52,11 @@ export function newEveningState() {
     lifetimeCaught: 0,
     lastCatch: null,
     lastSpecies: null,
+    orders: makeMarketOrders(rng, 1),
+    ordersDoneToday: 0,
+    rivalCoins: 0,
+    rivalBeaten: false,
+    rivalPursePaid: false,
     allSpecies: FISH_SPECIES,
     ambient: [],
     particles: [],
@@ -84,17 +90,24 @@ seedAmbientFish();
 updateAimPreview();
 
 export function seedAmbientFish() {
+  // A living, colourful school: nine distinct species cruising the column,
+  // most of them lit by the lanterns so the water reads full of fish.
   state.ambient = [];
-  for (let i = 0; i < 8; i++) {
-    const species = FISH_SPECIES[Math.floor(rng() * FISH_SPECIES.length)];
+  const pool = [...FISH_SPECIES];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  for (let i = 0; i < 9; i++) {
+    const species = pool[i];
     state.ambient.push({
       species,
       x: randomRange(rng, 430, 1180),
       depth: clamp(species.depth + randomRange(rng, -0.15, 0.15), 0.08, 0.95),
-      size: randomRange(rng, 62, 118),
+      size: randomRange(rng, 84, 152),
       speed: randomRange(rng, 0.14, 0.34),
       phase: rng() * Math.PI * 2,
-      revealed: rng() < 0.4,
+      revealed: rng() < 0.85,
     });
   }
 }
@@ -126,6 +139,11 @@ export function startEvening(day) {
   state.perfectToday = 0;
   state.bestToday = null;
   state.quota = 320 + (day - 1) * 140;
+  state.orders = makeMarketOrders(rng, day);
+  state.ordersDoneToday = 0;
+  state.rivalCoins = 0;
+  state.rivalBeaten = false;
+  state.rivalPursePaid = false;
   state.phase = 'aim';
   state.overlay = null;
   state.lure = null;
@@ -190,6 +208,7 @@ export function landLure() {
     weatherId: state.weather.id,
     inGlowRing: Math.abs(flight.toX - state.glowRing.x) <= state.glowRing.r,
     depthMatch: depthMatchesSpot(flight.depth, state.spot),
+    duskRush: isDuskRush(state.hour),
   };
   const species = pickWeighted(rng, FISH_SPECIES, (fish) => biteWeight(fish, cast));
   const size = rollCatchSize(rng, species);
@@ -267,9 +286,24 @@ export function landCatch() {
   const fight = state.fight;
   const species = fight.species;
   state.combo++;
-  const price = catchPrice(species, fight.kg, fight.trophy, state.combo - 1) + (fight.perfectHook ? 25 : 0);
+  const rush = isDuskRush(state.hour);
+  let price = catchPrice(species, fight.kg, fight.trophy, state.combo - 1) + (fight.perfectHook ? 25 : 0);
+  if (rush) price = Math.round(price * (1 + DUSK_RUSH.priceBonus));
   const cm = Math.round(18 + Math.cbrt(fight.kg) * 26);
-  state.lastCatch = { species, kg: fight.kg, cm, price, trophy: fight.trophy, perfect: fight.perfectHook };
+  const paidOrders = progressMarketOrders(state.orders, {
+    species, trophy: fight.trophy, perfect: fight.perfectHook,
+  });
+  const orderBonus = paidOrders.reduce((sum, order) => sum + order.bonus, 0);
+  state.ordersDoneToday += paidOrders.length;
+  price += orderBonus;
+  state.lastCatch = {
+    species, kg: fight.kg, cm, price, trophy: fight.trophy,
+    perfect: fight.perfectHook, orderBonus, duskRush: rush,
+  };
+  if (orderBonus > 0) {
+    addFloater(`🧾 ORDER COMPLETE +${orderBonus} 🪙`, 640, 150, '#7fd08a', 38);
+    audio.buy();
+  }
   state.lastSpecies = species;
   state.coins += price;
   state.earnedToday += price;
@@ -295,6 +329,13 @@ export function landCatch() {
 
 export function checkDayEnd() {
   if (state.hour >= 22 && (state.phase === 'aim' || state.phase === 'wait')) {
+    state.rivalCoins = rivalTallyAt(22, state.day, state.quota);
+    state.rivalBeaten = state.earnedToday > state.rivalCoins;
+    if (state.rivalBeaten && !state.rivalPursePaid) {
+      state.rivalPursePaid = true;
+      state.coins += RIVAL_PURSE;
+      state.earnedToday += RIVAL_PURSE;
+    }
     state.phase = 'dayend';
     state.lure = null;
     state.approach = null;
@@ -366,6 +407,7 @@ export function updateGame(dt) {
   }
   // one evening hour per real minute: a day lasts about five minutes
   state.hour += dt / 60;
+  state.rivalCoins = rivalTallyAt(state.hour, state.day, state.quota);
   if (state.phase === 'aim') {
     state.rodBend = 0.06 + Math.sin(state.time * 1.4) * 0.02;
     updateAimPreview();
@@ -533,8 +575,8 @@ window.addEventListener('keydown', (event) => {
   else if (key === 'm') addFloater(audio.toggleMute() ? '🔇 muted' : '🔊 sound on', 640, 160, '#ffffff', 28);
   else if (key === 'q' && state.phase === 'aim') cycleSpot(-1);
   else if (key === 'e' && state.phase === 'aim') cycleSpot(1);
-  else if (['1', '2', '3'].includes(key)) {
-    if (state.overlay === 'shop') buyUpgrade(['rod', 'reel', 'lantern'][Number(key) - 1]);
+  else if (['1', '2', '3', '4'].includes(key)) {
+    if (state.overlay === 'shop' && key !== '4') buyUpgrade(['rod', 'reel', 'lantern'][Number(key) - 1]);
     else if (state.phase === 'aim') {
       state.baitIndex = Number(key) - 1;
       setPrompt(`${BAITS[state.baitIndex].icon} ${BAITS[state.baitIndex].name} — ${BAITS[state.baitIndex].note}`);
@@ -553,25 +595,38 @@ window.addEventListener('keyup', (event) => {
 export function poseScreenshotScene(name) {
   state.phase = 'aim';
   state.day = 2;
-  state.hour = 19.7;
-  state.coins = 486;
-  state.earnedToday = 264;
+  state.hour = 20.4;
+  state.coins = 920;
+  state.earnedToday = 512;
   state.quota = 460;
-  state.caughtToday = 5;
+  state.caughtToday = 6;
   state.combo = 3;
   state.rodIndex = 1;
-  state.speciesSeen = new Set(['perch', 'trout', 'koi', 'carp', 'pike', 'bluegill']);
-  state.bestBySpecies = { perch: 1.1, trout: 2.4, koi: 3.1, carp: 5.8, pike: 3.9, bluegill: 0.7 };
+  state.reelIndex = 1;
+  state.baitIndex = 3;
+  state.orders = [
+    { kind: 'species', speciesId: 'trout', label: '2× Trout', need: 2, got: 1, bonus: 110, done: false },
+    { kind: 'rarity', minRarity: 2, label: '2× Rare+', need: 2, got: 2, bonus: 200, done: true },
+    { kind: 'trophy', label: '1× Trophy', need: 1, got: 0, bonus: 240, done: false },
+  ];
+  state.ordersDoneToday = 1;
+  state.rivalCoins = rivalTallyAt(state.hour, state.day, state.quota);
+  state.speciesSeen = new Set(['perch', 'trout', 'koi', 'carp', 'pike', 'bluegill', 'tetra', 'aurora', 'chub']);
+  state.bestBySpecies = { perch: 1.1, trout: 2.4, koi: 3.1, carp: 5.8, pike: 3.9, bluegill: 0.7, tetra: 0.6, aurora: 2.8, chub: 1.4 };
   state.log = [
+    { species: speciesById('aurora'), kg: 2.80, price: 269 },
     { species: speciesById('koi'), kg: 3.10, price: 188 },
     { species: speciesById('trout'), kg: 2.40, price: 74 },
-    { species: speciesById('perch'), kg: 1.10, price: 19 },
   ];
-  state.lastSpecies = speciesById('koi');
+  state.lastSpecies = speciesById('aurora');
   state.bestToday = state.log[0];
-  state.lifetimeCaught = 17;
+  state.lifetimeCaught = 23;
   state.bestCatch = { species: speciesById('carp'), kg: 5.8, price: 220 };
-  state.ambient.forEach((fish, i) => { fish.revealed = i % 2 === 0; });
+  state.ambient.forEach((fish, i) => {
+    fish.revealed = true;
+    fish.x = 500 + i * 82;
+    fish.depth = 0.14 + (i % 4) * 0.17;
+  });
   if (name === 'cover') {
     const species = speciesById('carp');
     state.phase = 'fight';
@@ -580,7 +635,8 @@ export function poseScreenshotScene(name) {
     state.glowRing.x = 960;
     state.fight.tension = 67;
     state.fight.stamina = state.fight.maxStamina * 0.44;
-    state.fishLeap = 0.92;
+    state.fight.telegraph = 0.4;
+    state.fishLeap = 0.68;
     state.rodBend = 0.82;
     state.holding = true;
     setPrompt('HOLD to reel · RELEASE when it surges — keep tension in the sweet spot');
@@ -597,9 +653,9 @@ export function poseScreenshotScene(name) {
   } else if (name === 'catch') {
     const species = speciesById('golden');
     state.phase = 'catch';
-    state.lastCatch = { species, kg: 4.62, cm: 61, price: 812, trophy: true, perfect: true };
+    state.lastCatch = { species, kg: 4.62, cm: 61, price: 1052, trophy: true, perfect: true, orderBonus: 240, duskRush: true };
     state.speciesSeen.add('golden');
-    setPrompt('Gilded Tench sold for 812 🪙 — click to cast again');
+    setPrompt('Gilded Tench sold for 1052 🪙 — click to cast again');
   } else if (name === 'shop') {
     state.phase = 'aim';
     state.overlay = 'shop';
@@ -648,6 +704,17 @@ export function runSelfTest() {
     lateHookMisses: judgeHookTiming(1.2, 0.9) === 'late',
     castReachesGlow: castLanding(0, 0.72, gear).x > 700,
     spotsCount: FISHING_SPOTS.length,
+    baitsCount: BAITS.length,
+    orderCompletes: (() => {
+      const orders = makeMarketOrders(makeSeededRandom(7), 2);
+      const speciesOrder = orders[0];
+      const target = speciesById(speciesOrder.speciesId);
+      progressMarketOrders(orders, { species: target, trophy: false, perfect: false });
+      const paid = progressMarketOrders(orders, { species: target, trophy: false, perfect: false });
+      return paid.length === 1 && speciesOrder.done;
+    })(),
+    rivalPaceBeatable: rivalTallyAt(22, 2, 460) > 300 && rivalTallyAt(22, 2, 460) < 460 + 220,
+    duskRushWindow: isDuskRush(20.5) && !isDuskRush(19.5) && !isDuskRush(21.5),
   };
   checks.pass = Object.values(checks).every((v) => v === true || (typeof v === 'number' && v >= 4));
   window.__selftest = checks;
@@ -695,6 +762,9 @@ export function runAutopilot() {
     earned: state.earnedToday,
     species: [...state.speciesSeen],
     boughtReel: bought,
+    ordersDone: state.ordersDoneToday,
+    rivalCoins: state.rivalCoins,
+    rivalBeaten: state.rivalBeaten,
     reachedDayEnd: state.phase === 'dayend',
   };
   result.pass = result.caught >= 1 && result.boughtReel && result.reachedDayEnd;

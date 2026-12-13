@@ -7,6 +7,7 @@
 import { RARITY_COLORS, RARITY_NAMES, topBiteOdds } from './fish-species.js';
 import { BAITS, FISHING_SPOTS, LANTERN_TIERS, REEL_TIERS, ROD_TIERS } from './spots-weather-gear.js';
 import { tensionZone } from './cast-bite-fight.js';
+import { RIVAL_NAME, RIVAL_PURSE, isDuskRush, orderSpeciesIcon } from './orders-rival-events.js';
 
 export const VIEW_W = 1280;
 export const VIEW_H = 720;
@@ -286,6 +287,17 @@ export function drawFish(ctx, species, x, y, size, dir, t, opts) {
   ctx.quadraticCurveTo(-L * 0.5, 0, -L * 0.30, H * 0.34);
   ctx.quadraticCurveTo(L * 0.18, H * 0.58, L * 0.52, 0);
   ctx.fill();
+  if (!o.shadow) {
+    ctx.strokeStyle = 'rgba(8,20,34,0.55)';
+    ctx.lineWidth = Math.max(2, L * 0.018);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = Math.max(1.6, L * 0.014);
+    ctx.beginPath();
+    ctx.moveTo(L * 0.4, -H * 0.18);
+    ctx.quadraticCurveTo(L * 0.05, -H * 0.5, -L * 0.3, -H * 0.3);
+    ctx.stroke();
+  }
   // dorsal + pectoral fins
   ctx.fillStyle = fin;
   ctx.beginPath();
@@ -360,6 +372,16 @@ function drawFishPattern(ctx, species, L, H, t) {
       ctx.fillStyle = c;
       ctx.globalAlpha = 0.65;
       ctx.fillRect(-L * 0.5, -H * 0.16 + i * H * 0.16, L, H * 0.13);
+    });
+    ctx.globalAlpha = 1;
+  } else if (species.pattern === 'aurora') {
+    const cols = ['#3aa88e', '#5db9e8', '#c792ea'];
+    cols.forEach((c, i) => {
+      ctx.fillStyle = c;
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath();
+      ctx.ellipse(-L * 0.12 + i * L * 0.16, -H * 0.12 + i * H * 0.12, L * 0.2, H * 0.24, 0.5, 0, Math.PI * 2);
+      ctx.fill();
     });
     ctx.globalAlpha = 1;
   } else if (species.pattern === 'koi') {
@@ -640,12 +662,14 @@ export function drawAmbientFish(ctx, state, t) {
     const fx = 330 + f.distance * 8.6;
     const leap = state.fishLeap || 0;
     const fy = SURFACE_Y + 96 + f.species.depth * 96 - leap * 262;
-    drawFish(ctx, f.species, fx, fy, 120 + f.kg * 7, -1, t, { wiggleSpeed: 13, tilt: -leap * 0.5 });
-    if (leap > 0.25) drawSplash(ctx, fx, SURFACE_Y + 6, 1.4, t);
+    drawFish(ctx, f.species, fx, fy, 150 + f.kg * 9, -1, t, { wiggleSpeed: 13, tilt: -leap * 0.5 });
+    if (leap > 0.25) drawSplash(ctx, fx, SURFACE_Y + 6, 1.8, t);
     if (f.telegraph > 0) {
-      bigText(ctx, '⚠ IT WILL SURGE — EASE OFF!', fx, Math.max(120, fy - 96), 32, '#ff9d5c', 'center');
+      panel(ctx, fx - 252, Math.max(186, fy - 138), 504, 52, 'rgba(90,26,18,0.92)');
+      bigText(ctx, '⚠ IT WILL SURGE — EASE OFF!', fx, Math.max(212, fy - 112), 30, '#ffd166', 'center');
     } else if (f.surging > 0) {
-      bigText(ctx, 'SURGING!', fx, Math.max(120, fy - 96), 36, '#ff6b6b', 'center');
+      panel(ctx, fx - 150, Math.max(186, fy - 138), 300, 52, 'rgba(90,26,18,0.92)');
+      bigText(ctx, '💥 SURGING!', fx, Math.max(212, fy - 112), 34, '#ff9d5c', 'center');
     }
     state.fightFishPos = { x: fx, y: fy };
     state.lure = { x: fx - 62, y: fy - 6 };
@@ -703,28 +727,49 @@ export function drawHud(ctx, state) {
   bigText(ctx, `🪙 ${state.coins}`, 856, 44, 30, '#ffd166', 'left');
   bigText(ctx, `🐟 ${state.caughtToday} caught`, 982, 44, 24, '#ffffff', 'left');
   if (state.combo > 1) bigText(ctx, `🔥×${state.combo}`, 1216, 44, 26, '#ff9d5c', 'center');
-  // quota progress under the top bar
+  // quota progress + rival race under the top bar
   const quotaPct = Math.min(1, state.earnedToday / state.quota);
-  panel(ctx, 452, 84, 430, 46, 'rgba(13,22,40,0.82)');
-  bigText(ctx, `Day goal ${state.earnedToday}/${state.quota} 🪙`, 468, 107, 22, '#ffffff', 'left');
-  roundRect(ctx, 690, 96, 176, 20, 10);
+  panel(ctx, 330, 84, 400, 46, 'rgba(13,22,40,0.85)');
+  bigText(ctx, `${quotaPct >= 1 ? '✅' : '🎯'} Day goal ${state.earnedToday}/${state.quota} 🪙`, 346, 107, 22, quotaPct >= 1 ? '#7fd08a' : '#ffffff', 'left');
+  roundRect(ctx, 596, 96, 118, 20, 10);
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   ctx.fill();
   if (quotaPct > 0) {
-    roundRect(ctx, 690, 96, 176 * quotaPct, 20, 10);
+    roundRect(ctx, 596, 96, 118 * quotaPct, 20, 10);
     ctx.fillStyle = quotaPct >= 1 ? '#7fd08a' : '#ffd166';
     ctx.fill();
   }
+  const rivalAhead = state.rivalCoins > state.earnedToday;
+  panel(ctx, 740, 84, 268, 46, rivalAhead ? 'rgba(90,40,24,0.88)' : 'rgba(20,58,44,0.88)');
+  bigText(ctx, `⚔ ${RIVAL_NAME.split(' ')[0]} ${state.rivalCoins} 🪙 ${rivalAhead ? '· ahead!' : '· you lead!'}`, 874, 107, 21, '#ffffff', 'center');
+  if (isDuskRush(state.hour)) {
+    panel(ctx, 452, 136, 356, 44, 'rgba(122,62,16,0.92)');
+    bigText(ctx, '🌇 DUSK RUSH · rare fish ×2 · prices +25%', 630, 158, 20, '#ffd166', 'center');
+  }
+  drawMarketOrdersPanel(ctx, state);
   // spot + bait + gear strip, bottom-left above the prompt
-  panel(ctx, 14, 556, 312, 58, 'rgba(13,22,40,0.82)');
+  panel(ctx, 14, 556, 312, 58, 'rgba(13,22,40,0.85)');
   const bait = BAITS[state.baitIndex];
-  bigText(ctx, `📍 ${state.spot.name} · ${bait.icon} ${bait.name.replace('Night ','').replace('Moth ','').replace('Copper ','')}`, 28, 578, 19, '#ffffff', 'left');
+  bigText(ctx, `📍 ${state.spot.name} · ${bait.icon} ${bait.name}`, 28, 578, 19, '#ffffff', 'left');
   bigText(ctx, `🎣 ${ROD_TIERS[state.rodIndex].name} · ${REEL_TIERS[state.reelIndex].name}`, 28, 602, 17, '#bfe3ff', 'left');
   drawCatchLogPanel(ctx, state);
   if (state.phase !== 'fight') drawPromptBar(ctx, state);
   if (state.phase === 'fight' && state.fight) drawFightMeters(ctx, state);
   if (state.phase === 'charging') drawPowerMeter(ctx, state);
   if (state.phase === 'aim' || state.phase === 'wait' || state.phase === 'charging') drawBiteOdds(ctx, state);
+}
+
+export function drawMarketOrdersPanel(ctx, state) {
+  panel(ctx, 14, 392, 312, 152, 'rgba(13,22,40,0.85)');
+  bigText(ctx, '🧾 MARKET ORDERS', 170, 416, 22, '#ffd166', 'center');
+  (state.orders || []).forEach((order, i) => {
+    const y = 452 + i * 32;
+    const iconFish = orderSpeciesIcon(order);
+    if (iconFish) drawFish(ctx, iconFish, 48, y, 46, 1, 0, {});
+    else bigText(ctx, order.kind === 'trophy' ? '🏆' : order.kind === 'perfect' ? '⭐' : '💎', 48, y, 22, '#ffffff', 'center');
+    bigText(ctx, `${order.done ? '✅' : ''}${order.label}`, 82, y, 18, order.done ? '#7fd08a' : '#ffffff', 'left');
+    bigText(ctx, `${order.got}/${order.need} · +${order.bonus}🪙`, 312, y, 17, '#ffd166', 'right');
+  });
 }
 
 function drawCatchLogPanel(ctx, state) {
@@ -740,7 +785,7 @@ function drawCatchLogPanel(ctx, state) {
     bigText(ctx, `${entry.species.name}`, 1096, y - 8, 17, RARITY_COLORS[entry.species.rarity], 'left');
     bigText(ctx, `${entry.kg.toFixed(2)} kg · ${entry.price} 🪙`, 1096, y + 12, 16, '#ffffff', 'left');
   });
-  bigText(ctx, `Species ${state.speciesSeen.size}/14 · [L] log · [B] shop`, 1142, 292, 16, '#bfe3ff', 'center');
+  bigText(ctx, `Species ${state.speciesSeen.size}/18 · 5 spots · 4 baits`, 1142, 292, 16, '#bfe3ff', 'center');
 }
 
 function drawBiteOdds(ctx, state) {
@@ -751,24 +796,28 @@ function drawBiteOdds(ctx, state) {
     weatherId: state.weather.id,
     inGlowRing: state.aimInGlow,
     depthMatch: state.aimDepthMatch,
+    duskRush: isDuskRush(state.hour),
   };
   const odds = topBiteOdds(cast, 3);
-  panel(ctx, 452, 140, 360, 150, 'rgba(13,22,40,0.78)');
-  bigText(ctx, '🎯 BITE ODDS HERE', 468, 164, 21, '#ffd166', 'left');
+  const top = isDuskRush(state.hour) ? 188 : 140;
+  panel(ctx, 430, top, 404, 158, 'rgba(13,22,40,0.82)');
+  bigText(ctx, '🎯 BITE ODDS HERE', 632, top + 26, 24, '#ffd166', 'center');
   odds.forEach((row, i) => {
-    bigText(ctx, `${row.species.name}  ${row.pct}%`, 468, 194 + i * 26, 20, RARITY_COLORS[row.species.rarity], 'left');
+    const y = top + 62 + i * 30;
+    drawFish(ctx, row.species, 478, y, 56, 1, 0, {});
+    bigText(ctx, row.species.name, 516, y, 22, RARITY_COLORS[row.species.rarity], 'left');
+    bigText(ctx, `${row.pct}%`, 812, y, 24, '#ffffff', 'right');
   });
-  bigText(ctx, state.weather.biteNote, 468, 272, 17, '#bfe3ff', 'left');
 }
 
 function drawPowerMeter(ctx, state) {
-  panel(ctx, 440, 470, 400, 74, 'rgba(13,22,40,0.9)');
-  bigText(ctx, 'CAST POWER', 640, 492, 22, '#ffffff', 'center');
-  roundRect(ctx, 470, 508, 340, 24, 12);
+  panel(ctx, 380, 446, 520, 104, 'rgba(13,22,40,0.92)');
+  bigText(ctx, state.aimInGlow ? '🏮 CAST INTO THE GLOW!' : '🎣 CAST POWER', 640, 476, 34, state.aimInGlow ? '#ffd166' : '#ffffff', 'center');
+  roundRect(ctx, 420, 500, 440, 30, 15);
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   ctx.fill();
   const p = state.castPower;
-  roundRect(ctx, 470, 508, 340 * p, 24, 12);
+  roundRect(ctx, 420, 500, 440 * p, 30, 15);
   ctx.fillStyle = p > 0.85 ? '#ff6b6b' : p > 0.55 ? '#ffd166' : '#7fd08a';
   ctx.fill();
 }
@@ -776,8 +825,8 @@ function drawPowerMeter(ctx, state) {
 export function drawFightMeters(ctx, state) {
   const f = state.fight;
   panel(ctx, 336, 526, 754, 140, 'rgba(13,22,40,0.92)');
-  bigText(ctx, `🎣 ${f.species.name} · ${f.kg.toFixed(2)} kg`, 362, 550, 26, RARITY_COLORS[f.species.rarity], 'left');
-  bigText(ctx, `${Math.max(0, Math.round(f.distance))} m out`, 1064, 550, 24, '#ffffff', 'right');
+  bigText(ctx, `🎣 ${f.species.name} · ${f.kg.toFixed(2)} kg${f.trophy ? ' 🏆' : ''}`, 362, 550, 30, RARITY_COLORS[f.species.rarity], 'left');
+  bigText(ctx, `${Math.max(0, Math.round(f.distance))} m out`, 1064, 550, 27, '#ffffff', 'right');
   // tension meter with painted zones: slack / soft / sweet / danger
   const x = 362, y = 572, w = 702, h = 30;
   const zones = [[0, 0.14, '#5db9e8', 'SLACK'], [0.14, 0.42, '#7fd08a', 'SOFT'], [0.42, 0.78, '#ffd166', 'SWEET SPOT'], [0.78, 1, '#ff6b6b', 'SNAP!']];
@@ -809,6 +858,7 @@ export function drawFightMeters(ctx, state) {
   roundRect(ctx, sx + 150, sy - 8, 300 * Math.max(0, f.stamina / f.maxStamina), 16, 8);
   ctx.fillStyle = '#5db9e8';
   ctx.fill();
+  bigText(ctx, `${Math.round(Math.max(0, f.stamina / f.maxStamina) * 100)}%${f.stamina <= 0 ? ' · TIRED — reel it in!' : ''}`, sx + 466, sy + 2, 18, f.stamina <= 0 ? '#7fd08a' : '#bfe3ff', 'left');
 }
 
 function drawPromptBar(ctx, state) {
@@ -826,9 +876,9 @@ export function drawTitleScreen(ctx, state, t) {
     '🖱 Move to aim · HOLD + release to cast into the lantern glow',
     '🎣 Wait for the shadow… nibbles telegraph, then BITE! Click fast',
     '💪 HOLD to reel, RELEASE when it surges — tension snaps, slack escapes',
-    '🪙 Sell catches, buy rods/reels/lanterns, unlock 4 spots, 14 species',
-    '🌦 Weather, bait, depth and hour all bend the bite odds',
-    `🎯 Beat the day goal (${state.quota} 🪙) before 22:00, then fish tomorrow`,
+    '🪙 Sell catches, fill market orders, out-fish Mako the rival',
+    '🌦 18 species · 5 spots · 4 baits · weather & depth bend the odds',
+    `🎯 Beat the day goal (${state.quota} 🪙) before 22:00 — Dusk Rush at 20:00!`,
   ];
   lines.forEach((line, i) => bigText(ctx, line, 640, 268 + i * 44, 24, '#ffffff', 'center'));
   const pulse = 1 + Math.sin(t * 4) * 0.04;
@@ -847,8 +897,8 @@ export function drawCatchCard(ctx, state, t) {
   if (!c) return;
   ctx.fillStyle = 'rgba(10,16,34,0.42)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  panel(ctx, 340, 120, 600, 470, 'rgba(14,24,46,0.96)');
-  bigText(ctx, c.trophy ? '🏆 TROPHY CATCH!' : '🎉 CAUGHT!', 640, 172, 46, '#ffd166', 'center');
+  panel(ctx, 320, 104, 640, 502, 'rgba(14,24,46,0.96)');
+  bigText(ctx, c.trophy ? '🏆 TROPHY CATCH!' : '🎉 CAUGHT!', 640, 152, 52, '#ffd166', 'center');
   // burst rays behind the fish
   ctx.save();
   ctx.translate(640, 300);
@@ -864,12 +914,18 @@ export function drawCatchCard(ctx, state, t) {
     ctx.fill();
   }
   ctx.restore();
-  drawFish(ctx, c.species, 640, 302, 340, 1, t, { wiggleSpeed: 5 });
-  bigText(ctx, c.species.name, 640, 410, 44, RARITY_COLORS[c.species.rarity], 'center');
-  bigText(ctx, `${RARITY_NAMES[c.species.rarity]} · ${c.kg.toFixed(2)} kg · ${c.cm} cm`, 640, 452, 28, '#ffffff', 'center');
-  bigText(ctx, `“${c.species.blurb}”`, 640, 490, 23, '#bfe3ff', 'center');
-  bigText(ctx, `Sold for ${c.price} 🪙${c.perfect ? ' · PERFECT HOOK bonus' : ''}${state.combo > 1 ? ` · combo ×${state.combo}` : ''}`, 640, 532, 27, '#ffd166', 'center');
-  bigText(ctx, 'Click / SPACE to cast again', 640, 566, 22, '#ffffff', 'center');
+  drawFish(ctx, c.species, 640, 292, 420, 1, t, { wiggleSpeed: 5 });
+  bigText(ctx, c.species.name, 640, 404, 48, RARITY_COLORS[c.species.rarity], 'center');
+  bigText(ctx, `${'★'.repeat(c.species.rarity + 1)} ${RARITY_NAMES[c.species.rarity]} · ${c.kg.toFixed(2)} kg · ${c.cm} cm`, 640, 446, 29, '#ffffff', 'center');
+  const extras = [
+    c.perfect ? '⭐ PERFECT HOOK' : null,
+    c.orderBonus ? `🧾 ORDER +${c.orderBonus} 🪙` : null,
+    c.duskRush ? '🌇 DUSK RUSH +25%' : null,
+    state.combo > 1 ? `🔥 combo ×${state.combo}` : null,
+  ].filter(Boolean).join(' · ');
+  if (extras) bigText(ctx, extras, 640, 484, 24, '#7fd08a', 'center');
+  bigText(ctx, `SOLD +${c.price} 🪙`, 640, 530, 44, '#ffd166', 'center');
+  bigText(ctx, 'Click / SPACE to cast again', 640, 576, 22, '#ffffff', 'center');
 }
 
 export function drawShopPanel(ctx, state) {
@@ -879,9 +935,9 @@ export function drawShopPanel(ctx, state) {
   bigText(ctx, '🛖 DOCKSIDE SHOP', 640, 116, 44, '#ffd166', 'center');
   bigText(ctx, `You have ${state.coins} 🪙 · earned today ${state.earnedToday} 🪙 · goal ${state.quota} 🪙`, 640, 156, 25, '#ffffff', 'center');
   const rows = [
-    { key: '1', label: 'Rod', tiers: ROD_TIERS, index: state.rodIndex, note: 'casts farther, line holds more' },
-    { key: '2', label: 'Reel', tiers: REEL_TIERS, index: state.reelIndex, note: 'eases tension, drains stamina' },
-    { key: '3', label: 'Lantern', tiers: LANTERN_TIERS, index: state.lanternIndex, note: 'bigger glow ring, rarer fish' },
+    { key: '1', label: 'Rod', tiers: ROD_TIERS, index: state.rodIndex, note: 'casts farther · line holds more tension' },
+    { key: '2', label: 'Reel', tiers: REEL_TIERS, index: state.reelIndex, note: 'eases tension faster · drains fish stamina' },
+    { key: '3', label: 'Lantern', tiers: LANTERN_TIERS, index: state.lanternIndex, note: 'bigger glow ring · rarer fish gather' },
   ];
   rows.forEach((row, i) => {
     const y = 216 + i * 96;
@@ -896,10 +952,10 @@ export function drawShopPanel(ctx, state) {
       bigText(ctx, 'MAX ✓', 1012, y, 26, '#ffd166', 'right');
     }
   });
-  bigText(ctx, 'Unlock spots with Q / E once you can afford them:', 640, 522, 23, '#ffffff', 'center');
+  bigText(ctx, '5 spots — unlock with Q / E once you can afford them:', 640, 522, 23, '#ffffff', 'center');
   FISHING_SPOTS.forEach((spot, i) => {
     const owned = state.unlockedSpots.includes(spot.id);
-    bigText(ctx, `${owned ? '✓' : '🔒'} ${['Lantern Dock','Reed Hollow','Foam Falls','Deep Bowl'][i]}${owned ? '' : ` ${spot.unlockCoins}🪙`}`, 322 + i * 218, 556, 20, owned ? '#7fd08a' : '#cfe3ef', 'center');
+    bigText(ctx, `${owned ? '✓' : '🔒'} ${spot.name}${owned ? '' : ` ${spot.unlockCoins}🪙`}`, 292 + i * 174, 556, 17, owned ? '#7fd08a' : '#cfe3ef', 'center');
   });
   bigText(ctx, 'Press 1 / 2 / 3 to buy · B or ESC to close', 640, 610, 23, '#ffd166', 'center');
 }
@@ -908,19 +964,19 @@ export function drawLogPanel(ctx, state) {
   ctx.fillStyle = 'rgba(10,16,34,0.55)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   panel(ctx, 150, 60, 980, 600, 'rgba(14,24,46,0.97)');
-  bigText(ctx, `📖 COLLECTION LOG — ${state.speciesSeen.size}/14 species`, 640, 108, 40, '#ffd166', 'center');
+  bigText(ctx, `📖 COLLECTION LOG — ${state.speciesSeen.size}/18 species`, 640, 108, 40, '#ffd166', 'center');
   bigText(ctx, `Lifetime: ${state.lifetimeCaught} fish · best ${state.bestCatch ? `${state.bestCatch.species.name} ${state.bestCatch.kg.toFixed(2)} kg` : '—'}`, 640, 148, 24, '#ffffff', 'center');
   state.allSpecies.forEach((species, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const x = 220 + col * 480;
-    const y = 196 + row * 62;
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const x = 196 + col * 320;
+    const y = 202 + row * 68;
     const seen = state.speciesSeen.has(species.id);
     const best = state.bestBySpecies[species.id];
-    if (seen) drawFish(ctx, species, x + 52, y, 96, 1, 0, {});
-    else drawFish(ctx, species, x + 52, y, 96, 1, 0, { shadow: true, alpha: 0.8 });
-    bigText(ctx, seen ? species.name : '??? undiscovered', x + 116, y - 12, 23, seen ? RARITY_COLORS[species.rarity] : '#8fa5b8', 'left');
-    bigText(ctx, seen ? `${RARITY_NAMES[species.rarity]} · best ${best.toFixed(2)} kg` : `${RARITY_NAMES[species.rarity]} · keep fishing…`, x + 116, y + 16, 19, '#cfe3ef', 'left');
+    if (seen) drawFish(ctx, species, x + 44, y, 84, 1, 0, {});
+    else drawFish(ctx, species, x + 44, y, 84, 1, 0, { shadow: true, alpha: 0.8 });
+    bigText(ctx, seen ? species.name : '??? undiscovered', x + 96, y - 12, 20, seen ? RARITY_COLORS[species.rarity] : '#8fa5b8', 'left');
+    bigText(ctx, seen ? `${RARITY_NAMES[species.rarity]} · best ${best.toFixed(2)} kg` : `${RARITY_NAMES[species.rarity]} · keep fishing…`, x + 96, y + 15, 17, '#cfe3ef', 'left');
   });
   bigText(ctx, 'L or ESC to close', 640, 632, 22, '#ffd166', 'center');
 }
@@ -937,11 +993,13 @@ export function drawDayEndPanel(ctx, state) {
     ['Earned today', `${state.earnedToday} 🪙  (goal ${state.quota})`],
     ['Best catch', state.bestToday ? `${state.bestToday.species.name} · ${state.bestToday.kg.toFixed(2)} kg` : '—'],
     ['Perfect hooks', `${state.perfectToday}`],
-    ['Species discovered', `${state.speciesSeen.size} / 14`],
+    ['Market orders filled', `${state.ordersDoneToday} / 3`],
+    [`${RIVAL_NAME}`, state.rivalBeaten ? `beaten! +${RIVAL_PURSE} 🪙 purse` : `${state.rivalCoins} 🪙 — he wins tonight`],
+    ['Species discovered', `${state.speciesSeen.size} / 18`],
     ['Coins in pocket', `${state.coins} 🪙`],
   ];
   stats.forEach(([label, value], i) => {
-    const y = 262 + i * 50;
+    const y = 252 + i * 42;
     bigText(ctx, label, 400, y, 26, '#cfe3ef', 'left');
     bigText(ctx, value, 880, y, 27, '#ffffff', 'right');
   });
@@ -953,6 +1011,6 @@ export function drawPausePanel(ctx, state) {
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   panel(ctx, 390, 190, 500, 330, 'rgba(14,24,46,0.96)');
   bigText(ctx, '⏸ PAUSED', 640, 248, 46, '#ffd166', 'center');
-  const lines = ['Aim: mouse / ←→ · Cast: hold + release', 'Hook: click / SPACE on BITE!', 'Reel: HOLD · ease off on surges', 'Bait 1-3 · Spots Q/E · Shop B · Log L', 'Sound M · Pause P'];
+  const lines = ['Aim: mouse / ←→ · Cast: hold + release', 'Hook: click / SPACE on BITE!', 'Reel: HOLD · ease off on surges', 'Bait 1-4 · Spots Q/E · Shop B · Log L', 'Fill orders · beat Mako · Dusk Rush 20:00'];
   lines.forEach((line, i) => bigText(ctx, line, 640, 308 + i * 38, 23, '#ffffff', 'center'));
 }

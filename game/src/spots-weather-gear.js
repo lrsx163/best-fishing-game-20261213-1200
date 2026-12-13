@@ -7,6 +7,7 @@ export const FISHING_SPOTS = [
   { id: 'reeds', name: 'Reed Hollow', unlockCoins: 180, depthBand: [0.35, 0.8], skyTop: '#274156', skyLow: '#d9a05b', waterTop: '#3a7d74', waterDeep: '#143c3a', hill: '#23473c', note: 'Pike and tench hide in the reeds.' },
   { id: 'falls', name: 'Foam Falls', unlockCoins: 420, depthBand: [0.3, 0.7], skyTop: '#3a3266', skyLow: '#f2b880', waterTop: '#4a86a8', waterDeep: '#1d4258', hill: '#38355e', note: 'Trout and salmon run the foam.' },
   { id: 'deep', name: 'The Deep Bowl', unlockCoins: 900, depthBand: [0.65, 1.0], skyTop: '#1b2347', skyLow: '#8a6bb8', waterTop: '#2c4a72', waterDeep: '#0d2038', hill: '#1e2a4a', note: 'Where the leviathan sleeps.' },
+  { id: 'cove', name: 'Moonfall Cove', unlockCoins: 1500, depthBand: [0.45, 0.95], skyTop: '#14204a', skyLow: '#5db9a8', waterTop: '#2a5e6e', waterDeep: '#0c2c38', hill: '#16283e', note: 'Aurora koi under a fallen moon.' },
 ];
 
 export const EVENING_WEATHER = [
@@ -20,6 +21,7 @@ export const BAITS = [
   { id: 'worm', name: 'Night Worm', icon: '🪱', note: 'Bottom feeders love it' },
   { id: 'fly', name: 'Moth Fly', icon: '🦋', note: 'Surface hunters rise' },
   { id: 'spinner', name: 'Copper Spinner', icon: '✦', note: 'Predators strike it' },
+  { id: 'glow', name: 'Glow Grub', icon: '✧', note: 'Deep rarities follow the light' },
 ];
 
 export const ROD_TIERS = [
@@ -33,12 +35,14 @@ export const REEL_TIERS = [
   { name: 'Wooden Reel', price: 0, dragControl: 1.0, staminaDrain: 1.0 },
   { name: 'Brass Reel', price: 260, dragControl: 1.35, staminaDrain: 1.2 },
   { name: 'Tide Reel', price: 800, dragControl: 1.75, staminaDrain: 1.45 },
+  { name: 'Leviathan Reel', price: 1800, dragControl: 2.2, staminaDrain: 1.7 },
 ];
 
 export const LANTERN_TIERS = [
   { name: 'Paper Lantern', price: 0, glowRadius: 90 },
   { name: 'Oil Lantern', price: 300, glowRadius: 140 },
   { name: 'Star Lantern', price: 900, glowRadius: 200 },
+  { name: 'Moonfall Lantern', price: 2000, glowRadius: 270 },
 ];
 
 export function spotById(id) {
