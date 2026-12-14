@@ -1,6 +1,1 @@
-[
-  { "name": "1-cover-fight.jpg", "query": "?shot=cover&seed=20261213" },
-  { "name": "2-cast-glow.jpg", "query": "?shot=cast&seed=20261213" },
-  { "name": "3-trophy-catch.jpg", "query": "?shot=catch&seed=20261213" },
-  { "name": "4-shop.jpg", "query": "?shot=shop&seed=20261213" }
-]
+[{"name":"1-cover-fight.jpg","query":"?shot=cover&seed=20261213"},{"name":"2-cast-glow.jpg","query":"?shot=cast&seed=20261213"},{"name":"3-trophy-catch.jpg","query":"?shot=catch&seed=20261213"},{"name":"4-evening-haul.jpg","query":"?shot=haul&seed=20261213"}]

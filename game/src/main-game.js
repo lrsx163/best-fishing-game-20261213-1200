@@ -1,7 +1,8 @@
 // LANTERN TIDE bootstrap and game loop: the evening state machine
 // (title -> aim -> charge -> cast -> wait -> bite -> fight -> catch card),
-// input for mouse/keyboard/touch, the day clock and quota, shop and log
-// overlays, screenshot scenes (?shot=cover|cast|catch|shop), and a
+// input for mouse/keyboard/touch, the day clock and quota, market orders,
+// the Moonfall Festival ribbons, the Legendary Hunt, shop and log
+// overlays, screenshot scenes (?shot=cover|cast|catch|haul), and a
 // deterministic self-test (?selftest=1) that proves snap/escape/landing.
 
 import { clamp, makeSeededRandom, pickWeighted, randomRange } from './seeded-random.js';
@@ -9,6 +10,7 @@ import { FISH_SPECIES, biteWeight, catchPrice, rollCatchSize, speciesById } from
 import { BAITS, FISHING_SPOTS, LANTERN_TIERS, REEL_TIERS, ROD_TIERS, nextUpgrade, spotById, weatherForEvening } from './spots-weather-gear.js';
 import { castLanding, depthMatchesSpot, judgeHookTiming, makeFight, simulateFight, tickFight } from './cast-bite-fight.js';
 import { DUSK_RUSH, RIVAL_PURSE, isDuskRush, makeMarketOrders, progressMarketOrders, rivalTallyAt } from './orders-rival-events.js';
+import { festivalStandings, huntIsLit, makeFestival, makeLegendaryHunt, recordFestivalCatch, settleFestival } from './festival-trophy-hunt.js';
 import { makeAudioSynth } from './audio-synth.js';
 import {
   SURFACE_Y, VIEW_H, VIEW_W, drawAmbientFish, drawCatchCard, drawDayEndPanel,
@@ -57,6 +59,9 @@ export function newEveningState() {
     rivalCoins: 0,
     rivalBeaten: false,
     rivalPursePaid: false,
+    festival: makeFestival(1),
+    hunt: makeLegendaryHunt(),
+    festivalSettled: false,
     allSpecies: FISH_SPECIES,
     ambient: [],
     particles: [],
@@ -104,7 +109,7 @@ export function seedAmbientFish() {
       species,
       x: randomRange(rng, 430, 1180),
       depth: clamp(species.depth + randomRange(rng, -0.15, 0.15), 0.08, 0.95),
-      size: randomRange(rng, 84, 152),
+      size: randomRange(rng, 104, 178),
       speed: randomRange(rng, 0.14, 0.34),
       phase: rng() * Math.PI * 2,
       revealed: rng() < 0.85,
@@ -144,6 +149,9 @@ export function startEvening(day) {
   state.rivalCoins = 0;
   state.rivalBeaten = false;
   state.rivalPursePaid = false;
+  state.festival = makeFestival(day);
+  state.hunt = makeLegendaryHunt();
+  state.festivalSettled = false;
   state.phase = 'aim';
   state.overlay = null;
   state.lure = null;
@@ -209,6 +217,7 @@ export function landLure() {
     inGlowRing: Math.abs(flight.toX - state.glowRing.x) <= state.glowRing.r,
     depthMatch: depthMatchesSpot(flight.depth, state.spot),
     duskRush: isDuskRush(state.hour),
+    legendaryHunt: huntIsLit(state.hunt),
   };
   const species = pickWeighted(rng, FISH_SPECIES, (fish) => biteWeight(fish, cast));
   const size = rollCatchSize(rng, species);
@@ -304,6 +313,20 @@ export function landCatch() {
     addFloater(`🧾 ORDER COMPLETE +${orderBonus} 🪙`, 640, 150, '#7fd08a', 38);
     audio.buy();
   }
+  const festivalNews = recordFestivalCatch(state.festival, state.hunt, {
+    species, kg: fight.kg, perfect: fight.perfectHook,
+  });
+  state.lastCatch.festivalNews = festivalNews;
+  state.lastCatch.huntClues = state.hunt.clues;
+  if (festivalNews.huntLit) {
+    addFloater('🐉 LEVIATHAN HUNT LIT — legendary fish investigate!', 640, 196, '#ffd166', 36);
+    audio.fanfare(true);
+  } else if (festivalNews.clueGained) {
+    addFloater(`🐉 Leviathan clue ${state.hunt.clues}/3`, 640, 196, '#c792ea', 32);
+  }
+  if (festivalNews.newHeaviest) {
+    addFloater('🏆 FESTIVAL HEAVIEST — ribbon yours for now!', 640, 240, '#ffd166', 34);
+  }
   state.lastSpecies = species;
   state.coins += price;
   state.earnedToday += price;
@@ -335,6 +358,12 @@ export function checkDayEnd() {
       state.rivalPursePaid = true;
       state.coins += RIVAL_PURSE;
       state.earnedToday += RIVAL_PURSE;
+    }
+    if (!state.festivalSettled) {
+      state.festivalSettled = true;
+      const settled = settleFestival(state.festival, 22, state.day);
+      state.coins += settled.purse;
+      state.earnedToday += settled.purse;
     }
     state.phase = 'dayend';
     state.lure = null;
@@ -622,10 +651,17 @@ export function poseScreenshotScene(name) {
   state.bestToday = state.log[0];
   state.lifetimeCaught = 23;
   state.bestCatch = { species: speciesById('carp'), kg: 5.8, price: 220 };
+  state.perfectToday = 3;
+  state.festival = makeFestival(2);
+  state.festival.heaviestKg = 5.8;
+  state.festival.speciesToday = new Set(['perch', 'trout', 'koi', 'carp', 'aurora', 'chub']);
+  state.festival.perfectHooks = 3;
+  state.hunt = { clues: 2 };
   state.ambient.forEach((fish, i) => {
     fish.revealed = true;
-    fish.x = 500 + i * 82;
-    fish.depth = 0.14 + (i % 4) * 0.17;
+    fish.x = 470 + i * 88;
+    fish.depth = 0.12 + (i % 4) * 0.18;
+    fish.size = 118 + (i % 3) * 26;
   });
   if (name === 'cover') {
     const species = speciesById('carp');
@@ -653,7 +689,8 @@ export function poseScreenshotScene(name) {
   } else if (name === 'catch') {
     const species = speciesById('golden');
     state.phase = 'catch';
-    state.lastCatch = { species, kg: 4.62, cm: 61, price: 1052, trophy: true, perfect: true, orderBonus: 240, duskRush: true };
+    state.lastCatch = { species, kg: 4.62, cm: 61, price: 1052, trophy: true, perfect: true, orderBonus: 240, duskRush: true, huntClues: 3, festivalNews: { huntLit: true } };
+    state.hunt = { clues: 3 };
     state.speciesSeen.add('golden');
     setPrompt('Gilded Tench sold for 1052 🪙 — click to cast again');
   } else if (name === 'shop') {
@@ -666,10 +703,16 @@ export function poseScreenshotScene(name) {
     state.phase = 'title';
   } else if (name === 'log') {
     state.overlay = 'log';
-  } else if (name === 'dayend') {
+  } else if (name === 'dayend' || name === 'haul') {
     state.phase = 'dayend';
+    state.hour = 22;
     state.earnedToday = 512;
     state.perfectToday = 3;
+    state.rivalCoins = rivalTallyAt(22, state.day, state.quota);
+    state.rivalBeaten = state.earnedToday > state.rivalCoins;
+    settleFestival(state.festival, 22, state.day);
+    state.unlockedSpots = ['dock', 'reeds'];
+    setPrompt('The lanterns go out — click for tomorrow');
   } else if (name === 'bite') {
     state.phase = 'bite';
     state.lure = { x: 860, y: SURFACE_Y };
@@ -715,6 +758,33 @@ export function runSelfTest() {
     })(),
     rivalPaceBeatable: rivalTallyAt(22, 2, 460) > 300 && rivalTallyAt(22, 2, 460) < 460 + 220,
     duskRushWindow: isDuskRush(20.5) && !isDuskRush(19.5) && !isDuskRush(21.5),
+    festivalRibbonsPay: (() => {
+      const festival = makeFestival(2);
+      const hunt = makeLegendaryHunt();
+      recordFestivalCatch(festival, hunt, { species: speciesById('carp'), kg: 5.8, perfect: true });
+      recordFestivalCatch(festival, hunt, { species: speciesById('aurora'), kg: 2.8, perfect: true });
+      recordFestivalCatch(festival, hunt, { species: speciesById('koi'), kg: 3.1, perfect: true });
+      const settled = settleFestival(festival, 22, 2);
+      return settled.ribbonsWon >= 2 && settled.purse === settled.ribbonsWon * 120;
+    })(),
+    huntCluesLight: (() => {
+      const festival = makeFestival(1);
+      const hunt = makeLegendaryHunt();
+      for (const id of ['koi', 'carp', 'aurora']) {
+        recordFestivalCatch(festival, hunt, { species: speciesById(id), kg: 2, perfect: false });
+      }
+      const lit = huntIsLit(hunt);
+      const huntWeight = biteWeight(speciesById('leviathan'), {
+        spotId: 'deep', baitId: 'spinner', hour: 21, weatherId: 'clear',
+        inGlowRing: true, depthMatch: true, duskRush: true, legendaryHunt: true,
+      });
+      const plainWeight = biteWeight(speciesById('leviathan'), {
+        spotId: 'deep', baitId: 'spinner', hour: 21, weatherId: 'clear',
+        inGlowRing: true, depthMatch: true, duskRush: true, legendaryHunt: false,
+      });
+      return lit && huntWeight > plainWeight * 5;
+    })(),
+    festivalStandingsReadable: festivalStandings(makeFestival(1), 20, 1).ribbonsHeld === 0,
   };
   checks.pass = Object.values(checks).every((v) => v === true || (typeof v === 'number' && v >= 4));
   window.__selftest = checks;
@@ -765,6 +835,9 @@ export function runAutopilot() {
     ordersDone: state.ordersDoneToday,
     rivalCoins: state.rivalCoins,
     rivalBeaten: state.rivalBeaten,
+    festivalRibbons: state.festival.ribbonsWon,
+    festivalPurse: state.festival.pursePaid,
+    huntClues: state.hunt.clues,
     reachedDayEnd: state.phase === 'dayend',
   };
   result.pass = result.caught >= 1 && result.boughtReel && result.reachedDayEnd;

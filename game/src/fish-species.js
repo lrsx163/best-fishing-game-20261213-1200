@@ -44,6 +44,8 @@ export function biteWeight(species, cast) {
   if (cast.weatherId === 'breeze' && species.depth < 0.45) weight *= 1.5;
   if (cast.inGlowRing && species.rarity >= 2) weight *= 2.2;
   if (cast.duskRush && species.rarity >= 2) weight *= 2.0;
+  // Three Leviathan clues light the hunt: legendary fish investigate.
+  if (cast.legendaryHunt && species.rarity >= 4) weight *= 9;
   if (cast.depthMatch) weight *= 1.6;
   return weight;
 }
